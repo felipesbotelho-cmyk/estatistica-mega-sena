@@ -1,24 +1,25 @@
 # Estatística Mega Sena
 
-Calculadora em Rust das chances de ganhar na Mega-Sena. Você informa quantos jogos vai fazer e de que tipo (6 a 20 dezenas), e o programa mostra a chance de sena, quina e quadra, além do custo.
+Calculadora com janela para Windows, feita em Rust, que mostra as chances de ganhar na Mega-Sena. Você informa quantos jogos vai fazer e de que tipo (6 a 20 dezenas), e o programa mostra a chance de sena, quina e quadra, além do custo.
 
 ## Como usar
 
-É preciso ter o [Rust](https://www.rust-lang.org/tools/install) instalado.
-
-Modo interativo, com perguntas na tela:
+É preciso ter o [Rust](https://www.rust-lang.org/tools/install) instalado para compilar:
 
 ```
-cargo run --release
+cargo build --release
 ```
 
-Direto na linha de comando, no formato `<quantidade>x<dezenas>`:
+O programa fica em `target/release/estatistica-mega-sena.exe`. Na janela:
 
-```
-cargo run --release -- 10x6 2x7 1x15
-```
+1. Escolha quantas dezenas cada jogo terá.
+2. Informe quantos jogos desse tipo vai fazer e clique em **Adicionar**.
+3. Repita para outros tipos de jogo. As chances são atualizadas na hora.
 
-Esse exemplo calcula 10 jogos de 6 dezenas, 2 de 7 e 1 de 15.
+## Novidades da versão 0.2
+
+- Janela gráfica no lugar do prompt de comando, feita com [egui](https://github.com/emilk/egui).
+- O uso por linha de comando da versão 0.1 foi removido.
 
 ## Como o cálculo funciona
 

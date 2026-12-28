@@ -1,0 +1,8 @@
+[package]
+name = "windows-link"
+version = "0.2.1"
+edition = "2021"
+description = "Substituto local do windows-link que usa bibliotecas de importação prontas"
+
+[dependencies]
+windows-targets = "0.52.6"
