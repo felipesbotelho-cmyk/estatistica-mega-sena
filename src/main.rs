@@ -9,12 +9,12 @@ use calculo::{MAX_DEZENAS, MIN_DEZENAS, PRECO_APOSTA_SIMPLES};
 use eframe::egui::{self, Align, Align2, Color32, FontId, Frame, Layout, RichText, Sense, Stroke};
 use formato::{milhares, plural, porcentagem, reais, um_em};
 
-const VERDE: Color32 = Color32::from_rgb(0x1B, 0x87, 0x5D);
-const VERDE_CLARO: Color32 = Color32::from_rgb(0xE3, 0xF3, 0xEC);
-const FUNDO: Color32 = Color32::from_rgb(0xF3, 0xF5, 0xF4);
-const BORDA: Color32 = Color32::from_rgb(0xDD, 0xE3, 0xE0);
-const TEXTO: Color32 = Color32::from_rgb(0x1E, 0x29, 0x25);
-const TEXTO_SUAVE: Color32 = Color32::from_rgb(0x5B, 0x69, 0x63);
+const AZUL: Color32 = Color32::from_rgb(0x1D, 0x5F, 0xBF);
+const AZUL_CLARO: Color32 = Color32::from_rgb(0xE4, 0xEE, 0xFB);
+const FUNDO: Color32 = Color32::from_rgb(0xF3, 0xF5, 0xF9);
+const BORDA: Color32 = Color32::from_rgb(0xDB, 0xE2, 0xEC);
+const TEXTO: Color32 = Color32::from_rgb(0x1B, 0x26, 0x38);
+const TEXTO_SUAVE: Color32 = Color32::from_rgb(0x58, 0x65, 0x78);
 const ERRO: Color32 = Color32::from_rgb(0xB4, 0x23, 0x18);
 
 fn main() -> eframe::Result {
@@ -99,7 +99,7 @@ impl App {
             suave(ui, &format!("Cada jogo de {} dezenas custa {}", self.dezenas, reais(preco)));
             ui.add_space(8.0);
             let botao = egui::Button::new(RichText::new("Adicionar").color(Color32::WHITE).strong())
-                .fill(VERDE);
+                .fill(AZUL);
             if ui.add_sized([ui.available_width(), 40.0], botao).clicked() {
                 self.adicionar();
             }
@@ -226,7 +226,7 @@ impl eframe::App for App {
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 Frame::new()
-                    .fill(VERDE)
+                    .fill(AZUL)
                     .inner_margin(egui::Margin::symmetric(24, 16))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -280,9 +280,9 @@ fn bolinha(ui: &mut egui::Ui, numero: u64, escolhida: bool) -> egui::Response {
     let (area, resposta) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), Sense::click());
     let destaque = resposta.hovered() || resposta.has_focus();
     let (fundo, texto) = if escolhida {
-        (VERDE, Color32::WHITE)
+        (AZUL, Color32::WHITE)
     } else {
-        (VERDE_CLARO, TEXTO)
+        (AZUL_CLARO, TEXTO)
     };
     let borda = if destaque { TEXTO } else { fundo };
     ui.painter()
@@ -299,9 +299,9 @@ fn bolinha(ui: &mut egui::Ui, numero: u64, escolhida: bool) -> egui::Response {
 
 fn premio(ui: &mut egui::Ui, nome: &str, p: f64, principal: bool) {
     let (fundo, cor, tamanho) = if principal {
-        (VERDE, Color32::WHITE, 28.0)
+        (AZUL, Color32::WHITE, 28.0)
     } else {
-        (VERDE_CLARO, TEXTO, 20.0)
+        (AZUL_CLARO, TEXTO, 20.0)
     };
     Frame::new()
         .fill(fundo)
@@ -347,11 +347,11 @@ fn configurar_visual(ctx: &egui::Context) {
         }
         estilo.spacing.button_padding = egui::vec2(10.0, 5.0);
         estilo.visuals.override_text_color = Some(TEXTO);
-        estilo.visuals.selection.bg_fill = VERDE_CLARO;
+        estilo.visuals.selection.bg_fill = AZUL_CLARO;
     });
 }
 
-/// Ícone da janela: uma bolinha verde.
+/// Ícone da janela: uma bolinha azul.
 fn icone() -> egui::IconData {
     const LADO: u32 = 64;
     let centro = (LADO as f32 - 1.0) / 2.0;
@@ -360,7 +360,7 @@ fn icone() -> egui::IconData {
         for x in 0..LADO {
             let distancia = (x as f32 - centro).hypot(y as f32 - centro);
             let alfa = ((centro - distancia).clamp(0.0, 1.0) * 255.0) as u8;
-            let cor = if distancia < 14.0 { Color32::WHITE } else { VERDE };
+            let cor = if distancia < 14.0 { Color32::WHITE } else { AZUL };
             rgba.extend([cor.r(), cor.g(), cor.b(), alfa]);
         }
     }

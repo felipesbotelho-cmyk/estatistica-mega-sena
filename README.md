@@ -16,6 +16,10 @@ O programa fica em `target/release/estatistica-mega-sena.exe`. Na janela:
 2. Informe quantos jogos desse tipo vai fazer e clique em **Adicionar**.
 3. Repita para outros tipos de jogo. As chances são atualizadas na hora.
 
+## Novidades da versão 0.2.1
+
+- Paleta de cores azul no lugar da verde.
+
 ## Novidades da versão 0.2
 
 - Janela gráfica no lugar do prompt de comando, feita com [egui](https://github.com/emilk/egui).
