@@ -27,6 +27,10 @@ powershell -ExecutionPolicy Bypass -File scripts\atualizar-historico.ps1
 cargo build --release
 ```
 
+## Novidades da versão 0.3.1
+
+- Instruções de trabalho para o Claude Code (`CLAUDE.md` e `.claude/`).
+
 ## Novidades da versão 0.3
 
 - Consulta ao histórico oficial de sorteios.
