@@ -3,11 +3,14 @@
 
 mod calculo;
 mod formato;
+mod historico;
+mod tela_historico;
 
 use calculo::{calcular, prob_acertos, Aposta, Resultado};
 use calculo::{MAX_DEZENAS, MIN_DEZENAS, PRECO_APOSTA_SIMPLES};
 use eframe::egui::{self, Align, Align2, Color32, FontId, Frame, Layout, RichText, Sense, Stroke};
 use formato::{milhares, plural, porcentagem, reais, um_em};
+use tela_historico::TelaHistorico;
 
 const AZUL: Color32 = Color32::from_rgb(0x1D, 0x5F, 0xBF);
 const AZUL_CLARO: Color32 = Color32::from_rgb(0xE4, 0xEE, 0xFB);
@@ -21,8 +24,8 @@ fn main() -> eframe::Result {
     let opcoes = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Estatística Mega Sena")
-            .with_inner_size([960.0, 700.0])
-            .with_min_inner_size([860.0, 560.0])
+            .with_inner_size([1040.0, 700.0])
+            .with_min_inner_size([1000.0, 560.0])
             .with_icon(icone()),
         centered: true,
         ..Default::default()
@@ -37,7 +40,15 @@ fn main() -> eframe::Result {
     )
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Tela {
+    Calculadora,
+    Historico,
+}
+
 struct App {
+    tela: Tela,
+    historico: TelaHistorico,
     dezenas: u64,
     quantidade: u64,
     apostas: Vec<Aposta>,
@@ -46,6 +57,8 @@ struct App {
 impl Default for App {
     fn default() -> Self {
         Self {
+            tela: Tela::Calculadora,
+            historico: TelaHistorico::default(),
             dezenas: MIN_DEZENAS,
             quantidade: 1,
             apostas: Vec::new(),
@@ -237,12 +250,28 @@ impl eframe::App for App {
                                     .strong()
                                     .color(Color32::WHITE),
                             );
+                            ui.add_space(24.0);
+                            for (tela, nome) in [
+                                (Tela::Calculadora, "Calculadora"),
+                                (Tela::Historico, "Resultados anteriores"),
+                            ] {
+                                if aba(ui, nome, self.tela == tela).clicked() {
+                                    self.tela = tela;
+                                }
+                            }
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 let versao = concat!("versão ", env!("CARGO_PKG_VERSION"));
                                 ui.label(RichText::new(versao).color(Color32::WHITE));
                             });
                         });
                     });
+                if self.tela == Tela::Historico {
+                    Frame::new().inner_margin(20).show(ui, |ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(12.0, 8.0);
+                        self.historico.mostrar(ui);
+                    });
+                    return;
+                }
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
@@ -256,6 +285,16 @@ impl eframe::App for App {
                     });
             });
     }
+}
+
+/// Botão do topo que troca de tela.
+fn aba(ui: &mut egui::Ui, nome: &str, ativa: bool) -> egui::Response {
+    let (fundo, texto) = if ativa {
+        (Color32::WHITE, AZUL)
+    } else {
+        (AZUL, Color32::WHITE)
+    };
+    ui.add(egui::Button::new(RichText::new(nome).color(texto)).fill(fundo))
 }
 
 fn cartao() -> Frame {

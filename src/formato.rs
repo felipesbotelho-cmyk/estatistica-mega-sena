@@ -38,6 +38,11 @@ pub fn reais(valor: u64) -> String {
     format!("R$ {},00", milhares(valor))
 }
 
+/// 3915892 -> "R$ 39.158,92".
+pub fn centavos(valor: u64) -> String {
+    format!("R$ {},{:02}", milhares(valor / 100), valor % 100)
+}
+
 /// "1 jogo" ou "1.000 jogos".
 pub fn plural(n: u64, singular: &str, plural: &str) -> String {
     format!("{} {}", milhares(n), if n == 1 { singular } else { plural })
@@ -56,6 +61,8 @@ mod testes {
         assert_eq!(porcentagem(0.125), "12,50%");
         assert_eq!(porcentagem(1.0 / 50_063_860.0), "0,00000200%");
         assert_eq!(reais(30_174), "R$ 30.174,00");
+        assert_eq!(centavos(3_915_892), "R$ 39.158,92");
+        assert_eq!(centavos(1_005), "R$ 10,05");
         assert_eq!(plural(1, "jogo", "jogos"), "1 jogo");
         assert_eq!(plural(2_000, "jogo", "jogos"), "2.000 jogos");
     }

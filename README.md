@@ -16,6 +16,21 @@ O programa fica em `target/release/estatistica-mega-sena.exe`. Na janela:
 2. Informe quantos jogos desse tipo vai fazer e clique em **Adicionar**.
 3. Repita para outros tipos de jogo. As chances são atualizadas na hora.
 
+## Resultados anteriores
+
+A aba **Resultados anteriores** traz todos os concursos desde 1996, com dezenas, ganhadores e prêmios. Dá para buscar pelo número do concurso, pela data (`15/12/2026`, `12/2026` ou `/2026`) ou por dezenas que saíram juntas (`5 10 12`).
+
+É só para consulta e funciona sem internet: os dados da [Caixa](https://loterias.caixa.gov.br/Paginas/Mega-Sena.aspx) ficam embutidos no programa. Para incluir concursos novos, baixe os dados e compile de novo:
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\atualizar-historico.ps1
+cargo build --release
+```
+
+## Novidades da versão 0.3
+
+- Consulta ao histórico oficial de sorteios.
+
 ## Novidades da versão 0.2.1
 
 - Paleta de cores azul no lugar da verde.
