@@ -27,6 +27,18 @@ powershell -ExecutionPolicy Bypass -File scripts\atualizar-historico.ps1
 cargo build --release
 ```
 
+## Mais sorteados
+
+A aba **Mais sorteados** ordena as 60 dezenas pela quantidade de vezes que saíram, em todos os concursos ou nos últimos 500, 100 ou 50, e mostra a média esperada para comparação.
+
+Para criar jogos, escolha quantas das dezenas mais sorteadas usar como base (6 a 60), quantas dezenas cada jogo terá (6 a 20) e quantos jogos quer (1 a 50), e clique em **Gerar jogos**. Os jogos são sorteados ao acaso dentro da base, sem repetir. O programa mostra o custo e a chance de sena do conjunto, contando cada combinação de 6 dezenas uma única vez.
+
+Cada sorteio é independente: ter saído mais no passado não aumenta a chance de uma dezena sair.
+
+## Novidades da versão 0.4
+
+- Aba **Mais sorteados**: ranking das dezenas e geração de jogos com elas.
+
 ## Novidades da versão 0.3.1
 
 - Instruções de trabalho para o Claude Code (`CLAUDE.md` e `.claude/`).

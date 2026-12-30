@@ -3,13 +3,16 @@
 
 mod calculo;
 mod formato;
+mod frequencia;
 mod historico;
+mod tela_frequencia;
 mod tela_historico;
 
 use calculo::{calcular, prob_acertos, Aposta, Resultado};
 use calculo::{MAX_DEZENAS, MIN_DEZENAS, PRECO_APOSTA_SIMPLES};
 use eframe::egui::{self, Align, Align2, Color32, FontId, Frame, Layout, RichText, Sense, Stroke};
 use formato::{milhares, plural, porcentagem, reais, um_em};
+use tela_frequencia::TelaFrequencia;
 use tela_historico::TelaHistorico;
 
 const AZUL: Color32 = Color32::from_rgb(0x1D, 0x5F, 0xBF);
@@ -44,11 +47,13 @@ fn main() -> eframe::Result {
 enum Tela {
     Calculadora,
     Historico,
+    Frequencia,
 }
 
 struct App {
     tela: Tela,
     historico: TelaHistorico,
+    frequencia: TelaFrequencia,
     dezenas: u64,
     quantidade: u64,
     apostas: Vec<Aposta>,
@@ -59,6 +64,7 @@ impl Default for App {
         Self {
             tela: Tela::Calculadora,
             historico: TelaHistorico::default(),
+            frequencia: TelaFrequencia::default(),
             dezenas: MIN_DEZENAS,
             quantidade: 1,
             apostas: Vec::new(),
@@ -254,6 +260,7 @@ impl eframe::App for App {
                             for (tela, nome) in [
                                 (Tela::Calculadora, "Calculadora"),
                                 (Tela::Historico, "Resultados anteriores"),
+                                (Tela::Frequencia, "Mais sorteados"),
                             ] {
                                 if aba(ui, nome, self.tela == tela).clicked() {
                                     self.tela = tela;
@@ -265,10 +272,14 @@ impl eframe::App for App {
                             });
                         });
                     });
-                if self.tela == Tela::Historico {
+                if self.tela != Tela::Calculadora {
                     Frame::new().inner_margin(20).show(ui, |ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(12.0, 8.0);
-                        self.historico.mostrar(ui);
+                        if self.tela == Tela::Historico {
+                            self.historico.mostrar(ui);
+                        } else {
+                            self.frequencia.mostrar(ui);
+                        }
                     });
                     return;
                 }
