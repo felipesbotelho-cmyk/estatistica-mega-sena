@@ -10,10 +10,18 @@ use crate::frequencia::{
     combinacoes_cobertas, gerar_jogos, media_esperada, ranking, Contagem, Gerador,
 };
 use crate::historico::{carregar, Sorteio};
+use crate::periodo::{concursos_no_periodo, quantidade_maxima, Unidade};
 use crate::{cartao, suave, titulo, AZUL, AZUL_CLARO, TEXTO, TEXTO_SUAVE};
 use eframe::egui::{self, Align2, Color32, FontId, Frame, Rect, RichText, Sense};
 
-/// Opções do filtro de período; `None` são todos os concursos.
+/// Formas de escolher o período; `None` é por número de concursos.
+const TIPOS: [(Option<Unidade>, &str); 4] = [
+    (None, "Concursos"),
+    (Some(Unidade::Semanas), "Semanas"),
+    (Some(Unidade::Meses), "Meses"),
+    (Some(Unidade::Anos), "Anos"),
+];
+/// Opções do filtro por concursos; `None` são todos.
 const PERIODOS: [Option<usize>; 4] = [None, Some(500), Some(100), Some(50)];
 const MAX_JOGOS: u64 = 50;
 const ALTURA_LINHA: f32 = 30.0;
@@ -28,7 +36,13 @@ struct Gerados {
 
 pub struct TelaFrequencia {
     sorteios: Vec<Sorteio>,
+    /// Unidade de tempo em uso, ou `None` para filtrar por concursos.
+    unidade: Option<Unidade>,
     periodo: Option<usize>,
+    /// Cada unidade guarda a própria quantidade.
+    semanas: u64,
+    meses: u64,
+    anos: u64,
     base: u64,
     dezenas: u64,
     quantidade: u64,
@@ -39,7 +53,11 @@ impl Default for TelaFrequencia {
     fn default() -> Self {
         Self {
             sorteios: carregar(),
+            unidade: None,
             periodo: None,
+            semanas: 4,
+            meses: 6,
+            anos: 1,
             base: 15,
             dezenas: MIN_DEZENAS,
             quantidade: 1,
@@ -63,12 +81,66 @@ impl TelaFrequencia {
         }
     }
 
-    fn filtros(&self) -> (Option<usize>, u64, u64, u64) {
-        (self.periodo, self.base, self.dezenas, self.quantidade)
+    fn filtros(&self) -> impl PartialEq {
+        (
+            (self.unidade, self.periodo, self.semanas, self.meses, self.anos),
+            (self.base, self.dezenas, self.quantidade),
+        )
     }
 
+    fn quantidade_de(&mut self, unidade: Unidade) -> &mut u64 {
+        match unidade {
+            Unidade::Semanas => &mut self.semanas,
+            Unidade::Meses => &mut self.meses,
+            Unidade::Anos => &mut self.anos,
+        }
+    }
+
+    /// Quantos concursos, a partir do mais recente, entram no período.
     fn concursos(&self) -> usize {
-        self.periodo.unwrap_or(usize::MAX).min(self.sorteios.len())
+        match self.unidade {
+            None => self.periodo.unwrap_or(usize::MAX).min(self.sorteios.len()),
+            Some(unidade) => {
+                let quantidade = match unidade {
+                    Unidade::Semanas => self.semanas,
+                    Unidade::Meses => self.meses,
+                    Unidade::Anos => self.anos,
+                };
+                concursos_no_periodo(&self.sorteios, unidade, quantidade)
+            }
+        }
+    }
+
+    fn mostrar_periodo(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Período por:");
+            for (unidade, nome) in TIPOS {
+                if opcao(ui, nome, unidade == self.unidade).clicked() {
+                    self.unidade = unidade;
+                }
+            }
+        });
+        let Some(unidade) = self.unidade else {
+            ui.horizontal_wrapped(|ui| {
+                for periodo in PERIODOS {
+                    let nome = match periodo {
+                        None => "Todos".to_string(),
+                        Some(n) => format!("Últimos {n}"),
+                    };
+                    if opcao(ui, &nome, periodo == self.periodo).clicked() {
+                        self.periodo = periodo;
+                    }
+                }
+            });
+            return;
+        };
+        let rotulo = match unidade {
+            Unidade::Semanas => "Quantidade de semanas:",
+            Unidade::Meses => "Quantidade de meses:",
+            Unidade::Anos => "Quantidade de anos:",
+        };
+        let maximo = quantidade_maxima(&self.sorteios, unidade);
+        seletor(ui, rotulo, self.quantidade_de(unidade), 1..=maximo);
     }
 
     /// Dezenas por jogo em uso. A escolha do usuário é mantida enquanto ele digita a base.
@@ -101,28 +173,27 @@ impl TelaFrequencia {
         cartao().show(ui, |ui| {
             ui.set_width(ui.available_width());
             titulo(ui, "Dezenas mais sorteadas");
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Período:");
-                for periodo in PERIODOS {
-                    let nome = match periodo {
-                        None => "Todos".to_string(),
-                        Some(n) => format!("Últimos {n}"),
-                    };
-                    let (fundo, cor) = if periodo == self.periodo {
-                        (AZUL, Color32::WHITE)
-                    } else {
-                        (AZUL_CLARO, TEXTO)
-                    };
-                    let botao = egui::Button::new(RichText::new(nome).color(cor)).fill(fundo);
-                    if ui.add(botao).clicked() {
-                        self.periodo = periodo;
-                    }
-                }
-            });
+            self.mostrar_periodo(ui);
 
             let concursos = self.concursos();
             let contagens = ranking(&self.sorteios, concursos);
             let media = format!("{:.1}", media_esperada(concursos)).replace('.', ",");
+            // O mais recente está no começo da lista.
+            if let Some(analisados) = self.sorteios.get(..concursos) {
+                if let (Some(fim), Some(inicio)) = (analisados.first(), analisados.last()) {
+                    ui.label(
+                        RichText::new(format!("De {} a {}", inicio.data, fim.data)).strong(),
+                    );
+                    suave(
+                        ui,
+                        &format!(
+                            "O período conta para trás a partir do último concurso do \
+                             histórico ({}), e não de hoje.",
+                            fim.data
+                        ),
+                    );
+                }
+            }
             suave(
                 ui,
                 &format!(
@@ -243,6 +314,16 @@ fn aviso(ui: &mut egui::Ui) {
         });
 }
 
+/// Botão de escolha, azul escuro quando marcado.
+fn opcao(ui: &mut egui::Ui, nome: &str, marcada: bool) -> egui::Response {
+    let (fundo, cor) = if marcada {
+        (AZUL, Color32::WHITE)
+    } else {
+        (AZUL_CLARO, TEXTO)
+    };
+    ui.add(egui::Button::new(RichText::new(nome).color(cor)).fill(fundo))
+}
+
 /// Área com rolagem própria para cada coluna.
 fn rolagem(ui: &mut egui::Ui, nome: &str, conteudo: impl FnOnce(&mut egui::Ui)) {
     egui::ScrollArea::vertical()
@@ -357,6 +438,100 @@ mod testes {
         assert_eq!(tela.dezenas_por_jogo(), 6);
         tela.base = 20;
         assert_eq!(tela.dezenas_por_jogo(), 10);
+    }
+
+    /// Desenha a tela sem janela e devolve o centro de cada controle, pelo nome.
+    fn quadro(
+        ctx: &egui::Context,
+        tela: &mut TelaFrequencia,
+        eventos: Vec<egui::Event>,
+    ) -> Vec<(String, egui::Role, egui::Pos2)> {
+        let entrada = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 560.0))),
+            events: eventos,
+            ..Default::default()
+        };
+        let saida = ctx.run_ui(entrada, |ui| tela.mostrar(ui));
+        let nos = saida.platform_output.accesskit_update.map_or_else(Vec::new, |a| a.nodes);
+        nos.iter()
+            .filter_map(|(_, no)| {
+                let area = no.bounds()?;
+                let nome = no.label().or_else(|| no.value()).unwrap_or_default();
+                let centro = egui::pos2(
+                    ((area.x0 + area.x1) / 2.0) as f32,
+                    ((area.y0 + area.y1) / 2.0) as f32,
+                );
+                Some((nome.to_string(), no.role(), centro))
+            })
+            .collect()
+    }
+
+    fn clicar(ctx: &egui::Context, tela: &mut TelaFrequencia, ponto: egui::Pos2) {
+        let botao = |pressed| egui::Event::PointerButton {
+            pos: ponto,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        quadro(ctx, tela, vec![egui::Event::PointerMoved(ponto)]);
+        quadro(ctx, tela, vec![botao(true)]);
+        quadro(ctx, tela, vec![botao(false)]);
+        quadro(ctx, tela, Vec::new());
+    }
+
+    fn botao(ctx: &egui::Context, tela: &mut TelaFrequencia, nome: &str) -> egui::Pos2 {
+        let nos = quadro(ctx, tela, Vec::new());
+        nos.iter().find(|n| n.0 == nome).unwrap_or_else(|| panic!("sem {nome}")).2
+    }
+
+    #[test]
+    fn digitar_a_quantidade_so_muda_a_unidade_em_uso() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut tela = TelaFrequencia {
+            dezenas: 10,
+            ..TelaFrequencia::default()
+        };
+        quadro(&ctx, &mut tela, Vec::new());
+        let semanas = botao(&ctx, &mut tela, "Semanas");
+        clicar(&ctx, &mut tela, semanas);
+        tela.gerar();
+
+        // O primeiro campo numérico da coluna da esquerda é o do período.
+        let campo = quadro(&ctx, &mut tela, Vec::new())
+            .into_iter()
+            .filter(|n| n.1 == egui::Role::SpinButton && n.2.x < 500.0)
+            .map(|n| n.2)
+            .next()
+            .expect("campo da quantidade");
+        clicar(&ctx, &mut tela, campo);
+        for tecla in ["1", "2"] {
+            quadro(&ctx, &mut tela, vec![egui::Event::Text(tecla.into())]);
+        }
+        assert_eq!(tela.semanas, 12);
+        assert!(tela.gerados.is_none(), "mudar o período apaga os jogos");
+
+        // Troca de unidade ainda com o campo em edição.
+        let meses = botao(&ctx, &mut tela, "Meses");
+        clicar(&ctx, &mut tela, meses);
+        assert_eq!(tela.unidade, Some(Unidade::Meses));
+        assert_eq!((tela.semanas, tela.meses, tela.anos), (12, 6, 1));
+        assert_eq!((tela.base, tela.dezenas, tela.quantidade), (15, 10, 1));
+    }
+
+    #[test]
+    fn periodo_muda_os_concursos_analisados() {
+        let mut tela = TelaFrequencia::default();
+        let total = tela.sorteios.len();
+        assert_eq!(tela.concursos(), total);
+        tela.unidade = Some(Unidade::Anos);
+        let um_ano = tela.concursos();
+        assert!(um_ano > 0 && um_ano < total);
+        tela.anos = 100;
+        assert_eq!(tela.concursos(), total);
+        tela.unidade = None;
+        tela.periodo = Some(50);
+        assert_eq!(tela.concursos(), 50);
     }
 
     #[test]

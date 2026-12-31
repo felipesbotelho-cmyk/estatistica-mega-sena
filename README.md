@@ -29,7 +29,7 @@ cargo build --release
 
 ## Mais sorteados
 
-A aba **Mais sorteados** ordena as 60 dezenas pela quantidade de vezes que saíram, em todos os concursos ou nos últimos 500, 100 ou 50, e mostra a média esperada para comparação.
+A aba **Mais sorteados** ordena as 60 dezenas pela quantidade de vezes que saíram, em todos os concursos, nos últimos 500, 100 ou 50, ou em uma quantidade de semanas, meses ou anos (contados a partir do último concurso do histórico), e mostra a média esperada para comparação.
 
 Para criar jogos, escolha quantas das dezenas mais sorteadas usar como base (6 a 60), quantas dezenas cada jogo terá (6 a 20) e quantos jogos quer (1 a 50), e clique em **Gerar jogos**. Os jogos são sorteados ao acaso dentro da base, sem repetir. O programa mostra o custo e a chance de sena do conjunto, contando cada combinação de 6 dezenas uma única vez.
 

@@ -5,6 +5,7 @@ mod calculo;
 mod formato;
 mod frequencia;
 mod historico;
+mod periodo;
 mod tela_frequencia;
 mod tela_historico;
 
