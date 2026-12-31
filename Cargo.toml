@@ -1,6 +1,6 @@
 [package]
 name = "estatistica-mega-sena"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 description = "Calcula as chances de ganhar na Mega-Sena a partir da quantidade e do tipo de jogos"
 

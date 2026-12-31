@@ -35,6 +35,10 @@ Para criar jogos, escolha quantas das dezenas mais sorteadas usar como base (6 a
 
 Cada sorteio é independente: ter saído mais no passado não aumenta a chance de uma dezena sair.
 
+## Novidades da versão 0.5
+
+- Em **Mais sorteados**, o período também pode ser escolhido em semanas, meses ou anos.
+
 ## Novidades da versão 0.4
 
 - Aba **Mais sorteados**: ranking das dezenas e geração de jogos com elas.
