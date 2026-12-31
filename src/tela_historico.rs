@@ -1,7 +1,7 @@
 //! Tela de consulta aos resultados anteriores.
 
 use crate::formato::{centavos, milhares, plural};
-use crate::historico::{carregar, filtrar, ler_dezenas, Faixa, Sorteio};
+use crate::historico::{filtrar, ler_dezenas, Faixa, Sorteio};
 use crate::{cartao, suave, titulo, AZUL, AZUL_CLARO, BORDA, ERRO, TEXTO, TEXTO_SUAVE};
 use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, Pos2, Rect, RichText, Stroke};
 
@@ -17,29 +17,19 @@ const COLUNAS: [(&str, f32); 7] = [
     ("Cidades da sena", 812.0),
 ];
 
+#[derive(Default)]
 pub struct TelaHistorico {
-    sorteios: Vec<Sorteio>,
     consulta: String,
     dezenas: String,
 }
 
-impl Default for TelaHistorico {
-    fn default() -> Self {
-        Self {
-            sorteios: carregar(),
-            consulta: String::new(),
-            dezenas: String::new(),
-        }
-    }
-}
-
 impl TelaHistorico {
-    pub fn mostrar(&mut self, ui: &mut egui::Ui) {
+    pub fn mostrar(&mut self, ui: &mut egui::Ui, sorteios: &[Sorteio]) {
         cartao().show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             ui.horizontal(|ui| {
                 titulo(ui, "Resultados anteriores");
-                if let Some(ultimo) = self.sorteios.first() {
+                if let Some(ultimo) = sorteios.first() {
                     suave(
                         ui,
                         &format!(
@@ -52,7 +42,7 @@ impl TelaHistorico {
             self.mostrar_filtros(ui);
 
             let resultado = ler_dezenas(&self.dezenas).and_then(|dezenas| {
-                filtrar(&self.sorteios, &self.consulta, &dezenas).map(|s| (s, dezenas))
+                filtrar(sorteios, &self.consulta, &dezenas).map(|s| (s, dezenas))
             });
             match resultado {
                 Err(erro) => {
@@ -119,7 +109,7 @@ fn linha(ui: &mut egui::Ui, s: &Sorteio, destaque: &[u8]) {
     let coluna = |i: usize| area.left_center() + egui::vec2(COLUNAS[i].1, 0.0);
 
     escrever(ui, coluna(0), &s.concurso.to_string(), 15.0, TEXTO);
-    escrever(ui, coluna(1), s.data, 15.0, TEXTO);
+    escrever(ui, coluna(1), &s.data, 15.0, TEXTO);
     for (i, d) in s.dezenas.iter().enumerate() {
         let centro = coluna(2) + egui::vec2(14.0 + i as f32 * 32.0, 0.0);
         let (fundo, cor) = if destaque.contains(d) {
@@ -149,7 +139,7 @@ fn linha(ui: &mut egui::Ui, s: &Sorteio, destaque: &[u8]) {
         egui::UiBuilder::new()
             .max_rect(cidades)
             .layout(Layout::left_to_right(Align::Center)),
-        |ui| ui.add(egui::Label::new(RichText::new(s.cidades).size(13.0)).truncate()),
+        |ui| ui.add(egui::Label::new(RichText::new(s.cidades.as_str()).size(13.0)).truncate()),
     );
     ui.painter()
         .hline(area.x_range(), area.bottom(), Stroke::new(1.0, BORDA));

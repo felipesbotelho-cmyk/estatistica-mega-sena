@@ -1,6 +1,7 @@
 // Sem janela de prompt de comando no Windows.
 #![windows_subsystem = "windows"]
 
+mod atualizacao;
 mod calculo;
 mod formato;
 mod frequencia;
@@ -9,10 +10,14 @@ mod periodo;
 mod tela_frequencia;
 mod tela_historico;
 
+use atualizacao::Estado;
 use calculo::{calcular, prob_acertos, Aposta, Resultado};
 use calculo::{MAX_DEZENAS, MIN_DEZENAS, PRECO_APOSTA_SIMPLES};
 use eframe::egui::{self, Align, Align2, Color32, FontId, Frame, Layout, RichText, Sense, Stroke};
 use formato::{milhares, plural, porcentagem, reais, um_em};
+use historico::Sorteio;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::time::{Duration, Instant};
 use tela_frequencia::TelaFrequencia;
 use tela_historico::TelaHistorico;
 
@@ -39,7 +44,10 @@ fn main() -> eframe::Result {
         opcoes,
         Box::new(|cc| {
             configurar_visual(&cc.egui_ctx);
-            Ok(Box::new(App::default()))
+            let mut app = App::default();
+            // A rede só é acessada por aqui, nunca pelos testes.
+            app.iniciar(&cc.egui_ctx);
+            Ok(Box::new(app))
         }),
     )
 }
@@ -51,8 +59,26 @@ enum Tela {
     Frequencia,
 }
 
+/// O que a busca em segundo plano devolve: concursos novos, do mais antigo ao
+/// mais recente, e como terminou.
+/// O último campo diz se o que veio foi salvo no computador.
+type Busca = (Vec<Sorteio>, Estado, bool);
+
+/// Espera antes de tentar de novo, para não insistir enquanto a Caixa recusa pedidos.
+const ESPERA: Duration = Duration::from_secs(60);
+
 struct App {
     tela: Tela,
+    /// Lista única, do mais recente para o mais antigo, usada por todas as telas.
+    sorteios: Vec<Sorteio>,
+    /// Último concurso que veio dentro do programa.
+    embutido: u32,
+    /// `None` enquanto a atualização não foi iniciada.
+    estado: Option<Estado>,
+    busca: Option<Receiver<Busca>>,
+    /// Quando a última busca terminou.
+    terminou: Option<Instant>,
+    nao_salvou: bool,
     historico: TelaHistorico,
     frequencia: TelaFrequencia,
     dezenas: u64,
@@ -62,8 +88,15 @@ struct App {
 
 impl Default for App {
     fn default() -> Self {
+        let sorteios = historico::carregar();
         Self {
             tela: Tela::Calculadora,
+            embutido: sorteios.first().map_or(0, |s| s.concurso),
+            sorteios,
+            estado: None,
+            busca: None,
+            terminou: None,
+            nao_salvou: false,
             historico: TelaHistorico::default(),
             frequencia: TelaFrequencia::default(),
             dezenas: MIN_DEZENAS,
@@ -74,6 +107,119 @@ impl Default for App {
 }
 
 impl App {
+    /// Soma o que já foi baixado antes e procura o que saiu depois.
+    fn iniciar(&mut self, ctx: &egui::Context) {
+        if let Some(conteudo) = atualizacao::caminho_local().and_then(|c| std::fs::read(c).ok()) {
+            atualizacao::juntar_local(&mut self.sorteios, &conteudo);
+        }
+        self.atualizar(ctx);
+    }
+
+    /// Procura concursos novos em segundo plano.
+    fn atualizar(&mut self, ctx: &egui::Context) {
+        let (enviar, receber) = mpsc::channel();
+        let ctx = ctx.clone();
+        let Some(ultimo) = self.sorteios.first().cloned() else {
+            return;
+        };
+        let embutido = self.embutido;
+        // Os que já vieram do arquivo local continuam nele.
+        let locais: Vec<Sorteio> =
+            self.sorteios.iter().take_while(|s| s.concurso > embutido).cloned().collect();
+        std::thread::spawn(move || {
+            let caminho = atualizacao::caminho_local();
+            let mut salvou = true;
+            let (novos, estado) =
+                atualizacao::buscar_novos(&ultimo, atualizacao::baixar, |novos| {
+                    let Some(caminho) = &caminho else {
+                        salvou = false;
+                        return;
+                    };
+                    let lista: Vec<Sorteio> =
+                        novos.iter().rev().chain(&locais).cloned().collect();
+                    // Se não der para gravar, são baixados de novo depois.
+                    salvou = atualizacao::gravar(caminho, &lista, embutido).is_ok();
+                });
+            // Falha no envio só acontece se o programa já fechou.
+            let _ = enviar.send((novos, estado, salvou));
+            ctx.request_repaint();
+        });
+        self.busca = Some(receber);
+        self.estado = Some(Estado::Buscando);
+    }
+
+    /// Incorpora o resultado da busca, quando ela termina.
+    fn receber(&mut self) {
+        let Some(busca) = &self.busca else {
+            return;
+        };
+        let (novos, estado, salvou) = match busca.try_recv() {
+            Ok(resultado) => resultado,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => (Vec::new(), Estado::Falhou, true),
+        };
+        self.busca = None;
+        self.estado = Some(estado);
+        self.terminou = Some(Instant::now());
+        self.nao_salvou = !salvou;
+        if !novos.is_empty() {
+            self.sorteios.splice(0..0, novos.into_iter().rev());
+            self.frequencia.historico_novo();
+        }
+    }
+
+    /// Linha discreta, abaixo do topo, com a situação do histórico.
+    fn mostrar_estado(&mut self, ui: &mut egui::Ui) {
+        let (Some(estado), Some(ultimo)) = (self.estado, self.sorteios.first()) else {
+            return;
+        };
+        let ate = format!("dados até o concurso {} ({})", ultimo.concurso, ultimo.data);
+        let (texto, cor) = match estado {
+            Estado::Buscando => ("Procurando concursos novos na Caixa...".to_string(), TEXTO_SUAVE),
+            Estado::EmDia => (format!("Em dia: {ate}"), TEXTO_SUAVE),
+            Estado::Incompleto(n) => (
+                format!("Concurso {n} ainda incompleto na Caixa; {ate}"),
+                TEXTO_SUAVE,
+            ),
+            Estado::Falhou => (
+                format!("Atualização incompleta; tente de novo em alguns minutos; {ate}"),
+                ERRO,
+            ),
+        };
+        let texto = if self.nao_salvou {
+            format!("{texto}. Não foi possível salvar no computador")
+        } else {
+            texto
+        };
+        let falta = self
+            .terminou
+            .map_or(Duration::ZERO, |t| ESPERA.saturating_sub(t.elapsed()));
+        let mut tentar = false;
+        Frame::new()
+            .fill(Color32::WHITE)
+            .inner_margin(egui::Margin::symmetric(24, 3))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    ui.label(RichText::new(texto).size(13.0).color(cor));
+                    if matches!(estado, Estado::Falhou | Estado::Incompleto(_)) {
+                        let botao = egui::Button::new(RichText::new("Tentar de novo").size(13.0));
+                        tentar = ui
+                            .add_enabled(falta.is_zero(), botao)
+                            .on_disabled_hover_text("Disponível um minuto depois da tentativa.")
+                            .clicked();
+                        if !falta.is_zero() {
+                            ui.ctx().request_repaint_after(falta);
+                        }
+                    }
+                });
+            });
+        if tentar {
+            self.atualizar(ui.ctx());
+        }
+    }
+
     /// Inclui os jogos escolhidos, somando aos que já existem do mesmo tipo.
     fn adicionar(&mut self) {
         if let Some(a) = self.apostas.iter_mut().find(|a| a.dezenas == self.dezenas) {
@@ -241,6 +387,13 @@ impl App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.desenhar(ui);
+    }
+}
+
+impl App {
+    fn desenhar(&mut self, ui: &mut egui::Ui) {
+        self.receber();
         egui::CentralPanel::default()
             .frame(Frame::new().fill(FUNDO))
             .show(ui, |ui| {
@@ -273,13 +426,14 @@ impl eframe::App for App {
                             });
                         });
                     });
+                self.mostrar_estado(ui);
                 if self.tela != Tela::Calculadora {
                     Frame::new().inner_margin(20).show(ui, |ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(12.0, 8.0);
                         if self.tela == Tela::Historico {
-                            self.historico.mostrar(ui);
+                            self.historico.mostrar(ui, &self.sorteios);
                         } else {
-                            self.frequencia.mostrar(ui);
+                            self.frequencia.mostrar(ui, &self.sorteios);
                         }
                     });
                     return;
@@ -425,6 +579,79 @@ fn icone() -> egui::IconData {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    /// Desenha a janela no tamanho mínimo e devolve o texto e a área de cada item.
+    fn quadro(ctx: &egui::Context, app: &mut App) -> Vec<(String, f64, f64)> {
+        let entrada = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1000.0, 560.0),
+            )),
+            ..Default::default()
+        };
+        let saida = ctx.run_ui(entrada, |ui| app.desenhar(ui));
+        let nos = saida.platform_output.accesskit_update.map_or_else(Vec::new, |a| a.nodes);
+        nos.iter()
+            .filter_map(|(_, no)| {
+                let area = no.bounds()?;
+                let nome = no.label().or_else(|| no.value()).unwrap_or_default();
+                Some((nome.to_string(), area.x1, area.y1))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn estado_cabe_na_janela_minima() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut app = App { estado: Some(Estado::Falhou), nao_salvou: true, ..App::default() };
+        for tela in [Tela::Calculadora, Tela::Historico, Tela::Frequencia] {
+            app.tela = tela;
+            quadro(&ctx, &mut app);
+            let itens = quadro(&ctx, &mut app);
+            for inicio in ["Atualização incompleta; tente de novo", "Tentar de novo"] {
+                let item = itens
+                    .iter()
+                    .find(|i| i.0.starts_with(inicio))
+                    .unwrap_or_else(|| panic!("sem {inicio}"));
+                assert!(item.1 <= 1000.0 && item.2 <= 560.0, "{item:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn historico_novo_entra_na_lista_e_apaga_os_jogos_gerados() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut app = App { tela: Tela::Frequencia, ..App::default() };
+        let gerar = |app: &mut App| {
+            quadro(&ctx, app);
+            app.frequencia.gerar(&app.sorteios);
+            quadro(&ctx, app).iter().any(|i| i.0 == "Jogos criados")
+        };
+        assert!(gerar(&mut app));
+
+        let (enviar, receber) = mpsc::channel();
+        app.busca = Some(receber);
+        let mut novo = app.sorteios[0].clone();
+        novo.concurso += 1;
+        let numero = novo.concurso;
+        enviar.send((vec![novo], Estado::EmDia, true)).unwrap();
+        let itens = quadro(&ctx, &mut app);
+        assert_eq!(app.sorteios[0].concurso, numero);
+        assert_eq!(app.estado, Some(Estado::EmDia));
+        assert!(!itens.iter().any(|i| i.0 == "Jogos criados"));
+    }
+
+    #[test]
+    fn busca_interrompida_vira_falha() {
+        let mut app = App::default();
+        let (enviar, receber) = mpsc::channel();
+        app.busca = Some(receber);
+        drop(enviar);
+        app.receber();
+        assert_eq!(app.estado, Some(Estado::Falhou));
+    }
 
     #[test]
     fn soma_jogos_do_mesmo_tipo_e_ordena() {

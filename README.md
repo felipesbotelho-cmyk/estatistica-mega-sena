@@ -20,7 +20,17 @@ O programa fica em `target/release/estatistica-mega-sena.exe`. Na janela:
 
 A aba **Resultados anteriores** traz todos os concursos desde 1996, com dezenas, ganhadores e prêmios. Dá para buscar pelo número do concurso, pela data (`15/12/2026`, `12/2026` ou `/2026`) ou por dezenas que saíram juntas (`5 10 12`).
 
-É só para consulta e funciona sem internet: os dados da [Caixa](https://loterias.caixa.gov.br/Paginas/Mega-Sena.aspx) ficam embutidos no programa. Para incluir concursos novos, baixe os dados e compile de novo:
+É só para consulta e funciona sem internet: os dados da [Caixa](https://loterias.caixa.gov.br/Paginas/Mega-Sena.aspx) até a data da compilação ficam embutidos no programa.
+
+### Atualização automática
+
+**Ao abrir, o programa consulta a Caixa pela internet** (usando o `curl` que vem no Windows) para buscar os concursos que saíram depois. Eles são somados aos resultados em todas as telas, e uma linha abaixo do topo mostra até que concurso os dados vão. Sem internet, ou se a Caixa não responder, o programa continua funcionando com o que já tem e oferece o botão **Tentar de novo**.
+
+A Caixa recusa muitos pedidos seguidos (cerca de 20). Se faltarem muitos concursos, a atualização para no meio: o que já veio fica guardado, e **Tentar de novo**, alguns minutos depois, continua de onde parou.
+
+Só os concursos novos são gravados, em `%LOCALAPPDATA%\estatistica-mega-sena\megasena-novos.tsv`. O arquivo pode ser apagado sem problema: eles são baixados outra vez.
+
+Para atualizar também os dados embutidos, baixe a planilha e compile de novo:
 
 ```
 powershell -ExecutionPolicy Bypass -File scripts\atualizar-historico.ps1
@@ -34,6 +44,10 @@ A aba **Mais sorteados** ordena as 60 dezenas pela quantidade de vezes que saír
 Para criar jogos, escolha quantas das dezenas mais sorteadas usar como base (6 a 60), quantas dezenas cada jogo terá (6 a 20) e quantos jogos quer (1 a 50), e clique em **Gerar jogos**. Os jogos são sorteados ao acaso dentro da base, sem repetir. O programa mostra o custo e a chance de sena do conjunto, contando cada combinação de 6 dezenas uma única vez.
 
 Cada sorteio é independente: ter saído mais no passado não aumenta a chance de uma dezena sair.
+
+## Novidades da versão 0.6
+
+- Ao abrir, o programa busca na Caixa os concursos novos.
 
 ## Novidades da versão 0.5
 

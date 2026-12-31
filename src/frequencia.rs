@@ -138,12 +138,12 @@ mod testes {
         let faixa = Faixa { ganhadores: 0, premio_centavos: 0 };
         Sorteio {
             concurso: 1,
-            data: "01/01/2000",
+            data: "01/01/2000".to_string(),
             dezenas,
             sena: faixa,
             quina: faixa,
             quadra: faixa,
-            cidades: "",
+            cidades: String::new(),
         }
     }
 

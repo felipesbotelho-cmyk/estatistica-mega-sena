@@ -9,7 +9,7 @@ use crate::formato::{milhares, plural, porcentagem, reais, um_em};
 use crate::frequencia::{
     combinacoes_cobertas, gerar_jogos, media_esperada, ranking, Contagem, Gerador,
 };
-use crate::historico::{carregar, Sorteio};
+use crate::historico::Sorteio;
 use crate::periodo::{concursos_no_periodo, quantidade_maxima, Unidade};
 use crate::{cartao, suave, titulo, AZUL, AZUL_CLARO, TEXTO, TEXTO_SUAVE};
 use eframe::egui::{self, Align2, Color32, FontId, Frame, Rect, RichText, Sense};
@@ -35,7 +35,6 @@ struct Gerados {
 }
 
 pub struct TelaFrequencia {
-    sorteios: Vec<Sorteio>,
     /// Unidade de tempo em uso, ou `None` para filtrar por concursos.
     unidade: Option<Unidade>,
     periodo: Option<usize>,
@@ -52,7 +51,6 @@ pub struct TelaFrequencia {
 impl Default for TelaFrequencia {
     fn default() -> Self {
         Self {
-            sorteios: carregar(),
             unidade: None,
             periodo: None,
             semanas: 4,
@@ -67,12 +65,17 @@ impl Default for TelaFrequencia {
 }
 
 impl TelaFrequencia {
-    pub fn mostrar(&mut self, ui: &mut egui::Ui) {
+    /// Os jogos criados com o histórico anterior deixam de valer.
+    pub fn historico_novo(&mut self) {
+        self.gerados = None;
+    }
+
+    pub fn mostrar(&mut self, ui: &mut egui::Ui, sorteios: &[Sorteio]) {
         aviso(ui);
         let filtros = self.filtros();
         ui.columns(2, |colunas| {
-            rolagem(&mut colunas[0], "ranking", |ui| self.mostrar_ranking(ui));
-            rolagem(&mut colunas[1], "jogos", |ui| self.mostrar_jogos(ui));
+            rolagem(&mut colunas[0], "ranking", |ui| self.mostrar_ranking(ui, sorteios));
+            rolagem(&mut colunas[1], "jogos", |ui| self.mostrar_jogos(ui, sorteios));
         });
         // Jogos antigos não valem para filtros novos.
         if self.filtros() != filtros {
@@ -97,21 +100,21 @@ impl TelaFrequencia {
     }
 
     /// Quantos concursos, a partir do mais recente, entram no período.
-    fn concursos(&self) -> usize {
+    fn concursos(&self, sorteios: &[Sorteio]) -> usize {
         match self.unidade {
-            None => self.periodo.unwrap_or(usize::MAX).min(self.sorteios.len()),
+            None => self.periodo.unwrap_or(usize::MAX).min(sorteios.len()),
             Some(unidade) => {
                 let quantidade = match unidade {
                     Unidade::Semanas => self.semanas,
                     Unidade::Meses => self.meses,
                     Unidade::Anos => self.anos,
                 };
-                concursos_no_periodo(&self.sorteios, unidade, quantidade)
+                concursos_no_periodo(sorteios, unidade, quantidade)
             }
         }
     }
 
-    fn mostrar_periodo(&mut self, ui: &mut egui::Ui) {
+    fn mostrar_periodo(&mut self, ui: &mut egui::Ui, sorteios: &[Sorteio]) {
         ui.horizontal_wrapped(|ui| {
             ui.label("Período por:");
             for (unidade, nome) in TIPOS {
@@ -139,7 +142,7 @@ impl TelaFrequencia {
             Unidade::Meses => "Quantidade de meses:",
             Unidade::Anos => "Quantidade de anos:",
         };
-        let maximo = quantidade_maxima(&self.sorteios, unidade);
+        let maximo = quantidade_maxima(sorteios, unidade);
         seletor(ui, rotulo, self.quantidade_de(unidade), 1..=maximo);
     }
 
@@ -148,8 +151,8 @@ impl TelaFrequencia {
         self.dezenas.min(MAX_DEZENAS.min(self.base))
     }
 
-    fn gerar(&mut self) {
-        let base: Vec<u8> = ranking(&self.sorteios, self.concursos())
+    pub(crate) fn gerar(&mut self, sorteios: &[Sorteio]) {
+        let base: Vec<u8> = ranking(sorteios, self.concursos(sorteios))
             .iter()
             .take(self.base as usize)
             .map(|c| c.dezena)
@@ -169,17 +172,17 @@ impl TelaFrequencia {
         });
     }
 
-    fn mostrar_ranking(&mut self, ui: &mut egui::Ui) {
+    fn mostrar_ranking(&mut self, ui: &mut egui::Ui, sorteios: &[Sorteio]) {
         cartao().show(ui, |ui| {
             ui.set_width(ui.available_width());
             titulo(ui, "Dezenas mais sorteadas");
-            self.mostrar_periodo(ui);
+            self.mostrar_periodo(ui, sorteios);
 
-            let concursos = self.concursos();
-            let contagens = ranking(&self.sorteios, concursos);
+            let concursos = self.concursos(sorteios);
+            let contagens = ranking(sorteios, concursos);
             let media = format!("{:.1}", media_esperada(concursos)).replace('.', ",");
             // O mais recente está no começo da lista.
-            if let Some(analisados) = self.sorteios.get(..concursos) {
+            if let Some(analisados) = sorteios.get(..concursos) {
                 if let (Some(fim), Some(inicio)) = (analisados.first(), analisados.last()) {
                     ui.label(
                         RichText::new(format!("De {} a {}", inicio.data, fim.data)).strong(),
@@ -212,7 +215,7 @@ impl TelaFrequencia {
         });
     }
 
-    fn mostrar_jogos(&mut self, ui: &mut egui::Ui) {
+    fn mostrar_jogos(&mut self, ui: &mut egui::Ui, sorteios: &[Sorteio]) {
         cartao().show(ui, |ui| {
             ui.set_width(ui.available_width());
             titulo(ui, "Criar jogos");
@@ -230,7 +233,7 @@ impl TelaFrequencia {
                 egui::Button::new(RichText::new("Gerar jogos").color(Color32::WHITE).strong())
                     .fill(AZUL);
             if ui.add_sized([ui.available_width(), 40.0], botao).clicked() {
-                self.gerar();
+                self.gerar(sorteios);
             }
         });
 
@@ -427,6 +430,7 @@ fn bola(ui: &egui::Ui, area: Rect, dezena: u8, destaque: bool) {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::historico::carregar;
 
     #[test]
     fn base_menor_nao_apaga_a_escolha_de_dezenas() {
@@ -451,7 +455,8 @@ mod testes {
             events: eventos,
             ..Default::default()
         };
-        let saida = ctx.run_ui(entrada, |ui| tela.mostrar(ui));
+        let sorteios = carregar();
+        let saida = ctx.run_ui(entrada, |ui| tela.mostrar(ui, &sorteios));
         let nos = saida.platform_output.accesskit_update.map_or_else(Vec::new, |a| a.nodes);
         nos.iter()
             .filter_map(|(_, no)| {
@@ -495,7 +500,7 @@ mod testes {
         quadro(&ctx, &mut tela, Vec::new());
         let semanas = botao(&ctx, &mut tela, "Semanas");
         clicar(&ctx, &mut tela, semanas);
-        tela.gerar();
+        tela.gerar(&carregar());
 
         // O primeiro campo numérico da coluna da esquerda é o do período.
         let campo = quadro(&ctx, &mut tela, Vec::new())
@@ -522,16 +527,17 @@ mod testes {
     #[test]
     fn periodo_muda_os_concursos_analisados() {
         let mut tela = TelaFrequencia::default();
-        let total = tela.sorteios.len();
-        assert_eq!(tela.concursos(), total);
+        let sorteios = carregar();
+        let total = sorteios.len();
+        assert_eq!(tela.concursos(&sorteios), total);
         tela.unidade = Some(Unidade::Anos);
-        let um_ano = tela.concursos();
+        let um_ano = tela.concursos(&sorteios);
         assert!(um_ano > 0 && um_ano < total);
         tela.anos = 100;
-        assert_eq!(tela.concursos(), total);
+        assert_eq!(tela.concursos(&sorteios), total);
         tela.unidade = None;
         tela.periodo = Some(50);
-        assert_eq!(tela.concursos(), 50);
+        assert_eq!(tela.concursos(&sorteios), 50);
     }
 
     #[test]
@@ -542,7 +548,7 @@ mod testes {
             quantidade: 3,
             ..TelaFrequencia::default()
         };
-        tela.gerar();
+        tela.gerar(&carregar());
         let gerados = tela.gerados.unwrap();
         // Base de 7 e jogo de 7: só existe um jogo possível.
         assert_eq!(gerados.jogos.len(), 1);

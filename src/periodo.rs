@@ -77,7 +77,7 @@ fn dias_no_mes(ano: i64, mes: i64) -> i64 {
 }
 
 fn data(sorteio: &Sorteio) -> Data {
-    Data::ler(sorteio.data).unwrap_or_else(|| panic!("data inválida: {}", sorteio.data))
+    Data::ler(&sorteio.data).unwrap_or_else(|| panic!("data inválida: {}", sorteio.data))
 }
 
 /// Quantos concursos entram no período.
@@ -124,12 +124,12 @@ mod testes {
             .iter()
             .map(|&data| Sorteio {
                 concurso: 1,
-                data,
+                data: data.to_string(),
                 dezenas: [1, 2, 3, 4, 5, 6],
                 sena: faixa,
                 quina: faixa,
                 quadra: faixa,
-                cidades: "",
+                cidades: String::new(),
             })
             .collect()
     }

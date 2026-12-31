@@ -1,11 +1,12 @@
 [package]
 name = "estatistica-mega-sena"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 description = "Calcula as chances de ganhar na Mega-Sena a partir da quantidade e do tipo de jogos"
 
 [dependencies]
 eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts"] }
+serde_json = "1"
 
 # Ver o motivo em patches/windows-link/src/lib.rs.
 [patch.crates-io]

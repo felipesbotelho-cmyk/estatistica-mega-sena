@@ -1,6 +1,7 @@
 //! Resultados oficiais da Mega-Sena, embutidos no programa.
 //!
 //! O arquivo `dados/megasena.tsv` é gerado por `scripts/atualizar-historico.ps1`.
+//! Os concursos posteriores são buscados por `atualizacao`.
 
 const DADOS: &str = include_str!("../dados/megasena.tsv");
 
@@ -15,14 +16,14 @@ pub struct Faixa {
 pub struct Sorteio {
     pub concurso: u32,
     /// Data no formato dd/mm/aaaa.
-    pub data: &'static str,
+    pub data: String,
     /// Dezenas em ordem crescente.
     pub dezenas: [u8; 6],
     pub sena: Faixa,
     pub quina: Faixa,
     pub quadra: Faixa,
     /// Cidades dos ganhadores da sena, como a Caixa informa.
-    pub cidades: &'static str,
+    pub cidades: String,
 }
 
 /// Todos os sorteios, do mais recente para o mais antigo.
@@ -35,8 +36,23 @@ pub fn carregar() -> Vec<Sorteio> {
     sorteios
 }
 
-fn interpretar(linha: &'static str) -> Option<Sorteio> {
-    let campos: Vec<&'static str> = linha.split('\t').collect();
+impl Sorteio {
+    /// A linha de 15 colunas do arquivo, sem a quebra no fim.
+    pub fn linha(&self) -> String {
+        let dezenas = self.dezenas.map(|d| d.to_string()).join("\t");
+        let faixas = [self.sena, self.quina, self.quadra]
+            .map(|f| format!("{}\t{}", f.ganhadores, f.premio_centavos))
+            .join("\t");
+        format!(
+            "{}\t{}\t{dezenas}\t{faixas}\t{}",
+            self.concurso, self.data, self.cidades
+        )
+    }
+}
+
+/// Lê uma linha do arquivo, sem conferir se os valores fazem sentido.
+pub fn interpretar(linha: &str) -> Option<Sorteio> {
+    let campos: Vec<&str> = linha.split('\t').collect();
     if campos.len() != 15 {
         return None;
     }
@@ -52,12 +68,12 @@ fn interpretar(linha: &'static str) -> Option<Sorteio> {
     };
     Some(Sorteio {
         concurso: campos[0].parse().ok()?,
-        data: campos[1],
+        data: campos[1].to_string(),
         dezenas,
         sena: faixa(8)?,
         quina: faixa(10)?,
         quadra: faixa(12)?,
-        cidades: campos[14],
+        cidades: campos[14].to_string(),
     })
 }
 
@@ -115,6 +131,13 @@ mod testes {
             assert!(s.dezenas.windows(2).all(|d| d[0] < d[1]), "concurso {}", s.concurso);
             assert!(s.dezenas[0] >= 1 && s.dezenas[5] <= 60);
             assert_eq!(s.data.len(), 10);
+        }
+    }
+
+    #[test]
+    fn linha_escrita_e_igual_a_lida() {
+        for linha in DADOS.lines() {
+            assert_eq!(interpretar(linha).unwrap().linha(), linha);
         }
     }
 
